@@ -1,0 +1,12 @@
+Package: sidekick
+Version: 0.2.0
+Section: utils
+Priority: optional
+Architecture: all
+Depends: openjdk-21-jre | openjdk-17-jre | default-jre
+Recommends: libnotify-bin, speech-dispatcher, syncthing
+Maintainer: Sidekick <noreply@example.com>
+Description: Daily sidekick: voice-friendly reminders that nag until done
+ Command-line reminder app and background alert service. Understands
+ plain phrases such as "take my pills after dinner". Syncs with your
+ phone and watch through a Syncthing folder (no server).

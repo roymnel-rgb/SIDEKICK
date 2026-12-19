@@ -21,12 +21,15 @@ import java.util.*;
  * Sync folder: $SIDEKICK_DIR, default ~/Sync/sidekick (point Syncthing at it).
  */
 public final class Sidekick {
-    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("EEE d MMM HH:mm");
+    static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("EEE d MMM HH:mm");
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 0 || args[0].equals("help")) { usage(); return; }
-        Path dir = Path.of(System.getenv().getOrDefault("SIDEKICK_DIR",
-                System.getProperty("user.home") + "/Sync/sidekick"));
+        if (args.length == 0 || args[0].equals("gui")) {
+            if (java.awt.GraphicsEnvironment.isHeadless()) { usage(); return; }
+            SidekickWindow.launch(); return;
+        }
+        if (args[0].equals("help")) { usage(); return; }
+        Path dir = syncDir();
         String device = deviceId();
         ReminderStore store = new ReminderStore(device);
         ZoneId zone = ZoneId.systemDefault();
@@ -105,7 +108,12 @@ public final class Sidekick {
     }
 
     /** Stable per-machine id, kept next to the user's config. */
-    private static String deviceId() throws IOException {
+    static Path syncDir() {
+        return Path.of(System.getenv().getOrDefault("SIDEKICK_DIR",
+                System.getProperty("user.home") + "/Sync/sidekick"));
+    }
+
+    static String deviceId() throws IOException {
         Path f = Path.of(System.getProperty("user.home"), ".config", "sidekick", "device-id");
         if (Files.exists(f)) return Files.readString(f).trim();
         Files.createDirectories(f.getParent());
@@ -117,6 +125,7 @@ public final class Sidekick {
     private static void usage() {
         System.out.println("""
                 sidekick add "<what to remember>"   e.g. add "take my pills after dinner"
+                sidekick                            open the window (same as: sidekick gui)
                 sidekick list
                 sidekick done N | snooze N [minutes] | rm N
                 sidekick time N "<when>"            give an inbox item a time
