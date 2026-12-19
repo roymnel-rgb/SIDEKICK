@@ -108,9 +108,18 @@ public final class Sidekick {
     }
 
     /** Stable per-machine id, kept next to the user's config. */
+    /** Sync folder: $SIDEKICK_DIR, else the path in ~/.config/sidekick/sync-dir, else ~/Sync/sidekick. */
     static Path syncDir() {
-        return Path.of(System.getenv().getOrDefault("SIDEKICK_DIR",
-                System.getProperty("user.home") + "/Sync/sidekick"));
+        String env = System.getenv("SIDEKICK_DIR");
+        if (env != null && !env.isBlank()) return Path.of(env);
+        try {
+            Path cfg = Path.of(System.getProperty("user.home"), ".config", "sidekick", "sync-dir");
+            if (Files.exists(cfg)) {
+                String v = Files.readString(cfg).trim();
+                if (!v.isEmpty()) return Path.of(v.startsWith("~") ? System.getProperty("user.home") + v.substring(1) : v);
+            }
+        } catch (IOException ignored) { }
+        return Path.of(System.getProperty("user.home") + "/Sync/sidekick");
     }
 
     static String deviceId() throws IOException {
@@ -130,6 +139,6 @@ public final class Sidekick {
                 sidekick done N | snooze N [minutes] | rm N
                 sidekick time N "<when>"            give an inbox item a time
                 sidekick daemon                     alert and keep nagging until done
-                Sync folder: $SIDEKICK_DIR (default ~/Sync/sidekick)""");
+                Sync folder: $SIDEKICK_DIR, or the path in ~/.config/sidekick/sync-dir (default ~/Sync/sidekick)""");
     }
 }
