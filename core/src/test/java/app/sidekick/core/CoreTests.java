@@ -63,6 +63,21 @@ public final class CoreTests {
         eq("empty-ish phrase keeps words", false, weird.text.isEmpty());
 
         // assumed-time flag
+        // vague dates (NOW = Sat 19 Dec 2026 10:00)
+        parse("Please remind me to buy new tires for my car NEXT WEEK", "Buy new tires for my car", at(12, 21, 9, 0));
+        parse("renew passport next week at 3", "Renew passport", at(12, 21, 15, 0));
+        parse("clean the garage this weekend", "Clean the garage", at(12, 20, 9, 0));
+        parse("go hiking next weekend", "Go hiking", at(12, 26, 9, 0));
+        parse("pay rent next month", "Pay rent", at(1, 1, 9, 0).withYear(2027));
+        parse("finish report by the end of the month", "Finish report", at(12, 31, 9, 0));
+        parse("send invoice by the end of the week", "Send invoice", at(12, 25, 9, 0));
+        parse("check the oil in a couple of days", "Check the oil", at(12, 21, 10, 0));
+        parse("book dentist in 2 months", "Book dentist", at(2, 19, 10, 0).withYear(2027));
+        parse("pay the bill on the 25th", "Pay the bill", at(12, 25, 9, 0));
+        parse("pay the bill on the 5th", "Pay the bill", at(1, 5, 9, 0).withYear(2027));
+        parse("dentist on March 3rd at 2pm", "Dentist", at(3, 3, 14, 0).withYear(2027));
+        parse("mum's birthday 24 December", "Mum's birthday", at(12, 24, 9, 0));
+        eq("vague date is flagged assumed", true, PhraseParser.parse("tires next week", NOW).timeAssumed);
         eq("assumed (after dinner)", true, PhraseParser.parse("pills after dinner", NOW).timeAssumed);
         eq("not assumed (at 4)", false, PhraseParser.parse("pills at 4", NOW).timeAssumed);
         eq("assumed (tomorrow, no time)", true, PhraseParser.parse("buy milk tomorrow", NOW).timeAssumed);
