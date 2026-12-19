@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatter
 class MainActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var input: EditText
+    private lateinit var warning: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +41,12 @@ class MainActivity : Activity() {
         row.addView(Button(this).apply { text = "\uD83C\uDFA4"; setOnClickListener { speak() } })
         row.addView(Button(this).apply { text = "Add"; setOnClickListener { add(input.text.toString()); input.setText("") } })
         root.addView(row)
+        // Red banner shown whenever an Android setting could stop reminders from alerting.
+        warning = TextView(this).apply {
+            setTextColor(0xFFFFFFFF.toInt()); setBackgroundColor(0xFFB00020.toInt()); textSize = 16f
+            setPadding(24, 20, 24, 20); visibility = android.view.View.GONE
+        }
+        root.addView(warning)
         root.addView(Button(this).apply {
             text = "Link Linux laptop (Syncthing folder)"
             setOnClickListener {
@@ -55,8 +62,32 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        checkHealth()
+        app.sidekick.android.ReminderReceiver.handleTick(this)   // catch up on anything that came due while away
         Thread { FolderBridge.sync(this); runOnUiThread { render() } }.start()
         render()
+    }
+
+    /** Finds Android settings that would make reminders fail silently, and offers a one-tap fix for the first. */
+    private fun checkHealth() {
+        var message: String? = null
+        var fix: Intent? = null
+        val uri = Uri.parse("package:$packageName")
+        if (!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+            message = "Notifications are OFF - reminders cannot alert you. Tap to turn them on."
+            fix = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else if (Build.VERSION.SDK_INT >= 31 &&
+            !getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms()) {
+            message = "Exact alarms are OFF - reminders may be late. Tap to allow."
+            fix = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri)
+        } else if (!getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
+            message = "Battery saver may stop reminders. Tap and choose Allow."
+            fix = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri)
+        }
+        if (message == null) { warning.visibility = android.view.View.GONE; return }
+        warning.text = "\u26A0 $message"
+        warning.visibility = android.view.View.VISIBLE
+        warning.setOnClickListener { runCatching { startActivity(fix) } }
     }
 
     private fun add(phrase: String) {
@@ -84,7 +115,13 @@ class MainActivity : Activity() {
         val now = ZonedDateTime.now()
         val items = Repo.active(this)
         if (items.isEmpty()) list.addView(TextView(this).apply { text = "Nothing to remember."; gravity = Gravity.CENTER; setPadding(0, 48, 0, 0) })
-        for (r in items) {
+        // Drawing thousands of rows would crawl; show the soonest ones. Everything still alerts when due.
+        val shown = items.take(MAX_ROWS)
+        if (items.size > MAX_ROWS) list.addView(TextView(this).apply {
+            text = "Showing the next $MAX_ROWS of ${items.size} reminders. Every one will still alert you when it is due."
+            textSize = 14f; setPadding(0, 12, 0, 12)
+        })
+        for (r in shown) {
             val f = r.fireAt()
             val overdue = f != null && !f.isAfter(now)
             list.addView(TextView(this).apply {
@@ -97,4 +134,6 @@ class MainActivity : Activity() {
             })
         }
     }
+
+    companion object { private const val MAX_ROWS = 300 }
 }
