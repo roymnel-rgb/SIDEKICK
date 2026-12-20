@@ -12,7 +12,11 @@ public final class Nagger {
     private Nagger() {}
 
     /** Seconds to wait before nag number n (0 = first repeat after the initial alert). */
-    private static final int[] DELAYS = {120, 300, 600, 600, 900, 900, 1800, 1800};
+    private static final int[] DELAYS = new int[26];
+    static {
+        int[] start = {120, 300, 600, 600, 900, 900, 1800, 1800};
+        for (int i = 0; i < DELAYS.length; i++) DELAYS[i] = i < start.length ? start[i] : 1800;   // then every 30 min, ~11 hours in all
+    }
 
     public static final int MAX_NAGS = DELAYS.length;
 

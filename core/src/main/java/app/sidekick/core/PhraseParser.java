@@ -63,8 +63,23 @@ public final class PhraseParser {
             "\\bevery\\s+(day|night|morning|afternoon|evening|weekday|weekend|week|month|hour)\\b"
                     + "|\\b(daily|nightly|weekly|monthly|hourly)\\b", CI);
     private static final Pattern REL = Pattern.compile(
-            "\\bin\\s+(\\d+|half an|half a|an?|one|two|three|four|five|ten|fifteen|twenty|thirty)\\s*"
-                    + "(minute|min|hour|hr|day|week)s?\\b", CI);
+            "\\bin\\s+(\\d+|half an|half a|an?|one|two|three|four|five|ten|fifteen|twenty|thirty|"
+                    + "(?:a\\s+)?couple of|a few|several)\\s*"
+                    + "(minute|min|hour|hr|day|week|month)s?\\b", CI);
+    private static final Pattern NEXT_WEEK = Pattern.compile("\\bnext\\s+week\\b", CI);
+    private static final Pattern WEEKEND = Pattern.compile(
+            "\\b(?:(this|next)\\s+weekend|(?:over\\s+)?the\\s+weekend)\\b", CI);
+    private static final Pattern NEXT_MONTH = Pattern.compile("\\bnext\\s+month\\b", CI);
+    private static final Pattern END_OF = Pattern.compile(
+            "\\b(?:by\\s+)?(?:the\\s+)?end\\s+of\\s+(?:the\\s+|this\\s+)?(week|month)\\b", CI);
+    private static final String MON = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+            + "|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+    private static final Pattern MONTH_DAY = Pattern.compile(
+            "\\b(?:on\\s+)?" + MON + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)", CI);
+    private static final Pattern DAY_MONTH = Pattern.compile(
+            "\\b(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?" + MON + "\\b", CI);
+    private static final Pattern ORDINAL = Pattern.compile(
+            "\\b(?:on\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b", CI);
     private static final Pattern DAYREF = Pattern.compile(
             "\\b(day after tomorrow|tomorrow|today|tonight)\\b", CI);
     private static final Pattern DOW = Pattern.compile(
@@ -144,13 +159,19 @@ public final class PhraseParser {
         // ---- relative: "in 20 minutes" ----
         if (take(REL)) {
             double n = amount(mm.group(1).toLowerCase(Locale.ROOT));
-            long unitMin = switch (mm.group(2).toLowerCase(Locale.ROOT)) {
-                case "minute", "min" -> 1;
-                case "hour", "hr" -> 60;
-                case "day" -> 1440;
-                default -> 10080;
-            };
-            ZonedDateTime due = now.plusMinutes(Math.round(n * unitMin));
+            String unit = mm.group(2).toLowerCase(Locale.ROOT);
+            ZonedDateTime due;
+            if (unit.equals("month")) {
+                due = now.plusMonths(Math.max(1, Math.round(n)));
+            } else {
+                long unitMin = switch (unit) {
+                    case "minute", "min" -> 1;
+                    case "hour", "hr" -> 60;
+                    case "day" -> 1440;
+                    default -> 10080;
+                };
+                due = now.plusMinutes(Math.round(n * unitMin));
+            }
             return new Result(cleanText(input), due, rec, false);
         }
 
@@ -160,7 +181,42 @@ public final class PhraseParser {
         DayOfWeek dow = null;
         boolean nextMod = false;
         LocalTime defaultTime = null;
-        if (take(DAYREF)) {
+        if (take(NEXT_WEEK)) {
+            date = today.with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY));
+        } else if (take(WEEKEND)) {
+            boolean nextWk = "next".equalsIgnoreCase(mm.group(1));
+            LocalDate sat = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            if (nextWk) {
+                date = today.with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY))
+                        .with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+            } else if (today.getDayOfWeek() == DayOfWeek.SATURDAY) {
+                date = now.toLocalTime().isBefore(NO_TIME_GIVEN) ? today : today.plusDays(1);
+            } else if (today.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                date = now.toLocalTime().isBefore(NO_TIME_GIVEN) ? today : sat;
+            } else {
+                date = sat;
+            }
+        } else if (take(NEXT_MONTH)) {
+            date = today.plusMonths(1).withDayOfMonth(1);
+        } else if (take(END_OF)) {
+            date = mm.group(1).equalsIgnoreCase("week")
+                    ? today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
+                    : today.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth());
+        } else if (take(MONTH_DAY)) {
+            date = monthDay(today, mm.group(1), Integer.parseInt(mm.group(2)));
+        } else if (take(DAY_MONTH)) {
+            date = monthDay(today, mm.group(2), Integer.parseInt(mm.group(1)));
+        } else if (take(ORDINAL)) {
+            int n = Integer.parseInt(mm.group(1));
+            if (n >= 1 && n <= 31) {
+                LocalDate d = today.withDayOfMonth(Math.min(n, today.lengthOfMonth()));
+                if (d.isBefore(today)) {
+                    LocalDate nm = today.plusMonths(1).withDayOfMonth(1);
+                    d = nm.withDayOfMonth(Math.min(n, nm.lengthOfMonth()));
+                }
+                date = d;
+            }
+        } else if (take(DAYREF)) {
             switch (mm.group(1).toLowerCase(Locale.ROOT)) {
                 case "tomorrow" -> date = today.plusDays(1);
                 case "today" -> date = today;
@@ -298,6 +354,20 @@ public final class PhraseParser {
         }
     }
 
+    /** "March 3rd" -> the next March 3 that is today or later. Null if the date does not exist. */
+    private static LocalDate monthDay(LocalDate today, String month, int day) {
+        int m = switch (month.toLowerCase(Locale.ROOT).substring(0, 3)) {
+            case "jan" -> 1; case "feb" -> 2; case "mar" -> 3; case "apr" -> 4; case "may" -> 5; case "jun" -> 6;
+            case "jul" -> 7; case "aug" -> 8; case "sep" -> 9; case "oct" -> 10; case "nov" -> 11; default -> 12;
+        };
+        try {
+            LocalDate d = LocalDate.of(today.getYear(), m, day);
+            return d.isBefore(today) ? d.plusYears(1) : d;
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
     private static Recurrence.Unit unitOf(String s) {
         return switch (s.toLowerCase(Locale.ROOT)) {
             case "minute", "min" -> Recurrence.Unit.MINUTE;
@@ -319,6 +389,8 @@ public final class PhraseParser {
         return switch (s) {
             case "a", "an", "one" -> 1;
             case "half an", "half a" -> 0.5;
+            case "couple of", "a couple of" -> 2;
+            case "a few", "several" -> 3;
             case "two" -> 2;
             case "three" -> 3;
             case "four" -> 4;

@@ -50,7 +50,13 @@ class SidekickApp : Application() {
 
 class FolderSyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Thread { FolderBridge.sync(this); jobFinished(params, false) }.start()
+        Thread {
+            FolderBridge.sync(this)
+            // Safety net: every 15 minutes, re-arm the alarm and alert for anything that slipped past
+            // (for example if the phone's battery manager killed the app).
+            app.sidekick.android.ReminderReceiver.handleTick(this)
+            jobFinished(params, false)
+        }.start()
         return true
     }
     override fun onStopJob(params: JobParameters) = false

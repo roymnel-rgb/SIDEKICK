@@ -21,12 +21,15 @@ import java.util.*;
  * Sync folder: $SIDEKICK_DIR, default ~/Sync/sidekick (point Syncthing at it).
  */
 public final class Sidekick {
-    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("EEE d MMM HH:mm");
+    static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("EEE d MMM HH:mm");
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 0 || args[0].equals("help")) { usage(); return; }
-        Path dir = Path.of(System.getenv().getOrDefault("SIDEKICK_DIR",
-                System.getProperty("user.home") + "/Sync/sidekick"));
+        if (args.length == 0 || args[0].equals("gui")) {
+            if (java.awt.GraphicsEnvironment.isHeadless()) { usage(); return; }
+            SidekickWindow.launch(); return;
+        }
+        if (args[0].equals("help")) { usage(); return; }
+        Path dir = syncDir();
         String device = deviceId();
         ReminderStore store = new ReminderStore(device);
         ZoneId zone = ZoneId.systemDefault();
@@ -105,7 +108,21 @@ public final class Sidekick {
     }
 
     /** Stable per-machine id, kept next to the user's config. */
-    private static String deviceId() throws IOException {
+    /** Sync folder: $SIDEKICK_DIR, else the path in ~/.config/sidekick/sync-dir, else ~/Sync/sidekick. */
+    static Path syncDir() {
+        String env = System.getenv("SIDEKICK_DIR");
+        if (env != null && !env.isBlank()) return Path.of(env);
+        try {
+            Path cfg = Path.of(System.getProperty("user.home"), ".config", "sidekick", "sync-dir");
+            if (Files.exists(cfg)) {
+                String v = Files.readString(cfg).trim();
+                if (!v.isEmpty()) return Path.of(v.startsWith("~") ? System.getProperty("user.home") + v.substring(1) : v);
+            }
+        } catch (IOException ignored) { }
+        return Path.of(System.getProperty("user.home") + "/Sync/sidekick");
+    }
+
+    static String deviceId() throws IOException {
         Path f = Path.of(System.getProperty("user.home"), ".config", "sidekick", "device-id");
         if (Files.exists(f)) return Files.readString(f).trim();
         Files.createDirectories(f.getParent());
@@ -117,10 +134,11 @@ public final class Sidekick {
     private static void usage() {
         System.out.println("""
                 sidekick add "<what to remember>"   e.g. add "take my pills after dinner"
+                sidekick                            open the window (same as: sidekick gui)
                 sidekick list
                 sidekick done N | snooze N [minutes] | rm N
                 sidekick time N "<when>"            give an inbox item a time
                 sidekick daemon                     alert and keep nagging until done
-                Sync folder: $SIDEKICK_DIR (default ~/Sync/sidekick)""");
+                Sync folder: $SIDEKICK_DIR, or the path in ~/.config/sidekick/sync-dir (default ~/Sync/sidekick)""");
     }
 }

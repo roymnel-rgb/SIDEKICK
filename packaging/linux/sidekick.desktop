@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sidekick
+GenericName=Reminders
+Comment=Your daily sidekick: reminders that nag until done
+Exec=sidekick gui
+Icon=sidekick
+Terminal=false
+Categories=Utility;Office;
+Keywords=reminder;remind;todo;sidekick;
