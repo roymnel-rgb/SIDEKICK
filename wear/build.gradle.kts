@@ -11,8 +11,8 @@ android {
         applicationId = "app.sidekick"
         minSdk = 30            // Wear OS 3+ (Galaxy Watch 4 and newer)
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 4
+        versionName = "0.3.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
