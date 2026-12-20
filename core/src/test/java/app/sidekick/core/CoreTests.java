@@ -77,6 +77,15 @@ public final class CoreTests {
         parse("pay the bill on the 5th", "Pay the bill", at(1, 5, 9, 0).withYear(2027));
         parse("dentist on March 3rd at 2pm", "Dentist", at(3, 3, 14, 0).withYear(2027));
         parse("mum's birthday 24 December", "Mum's birthday", at(12, 24, 9, 0));
+        // numeric dates (US month/day order)
+        parse("Cancel MuseScore Premium 12/23/2026", "Cancel MuseScore Premium", at(12, 23, 9, 0));
+        parse("Work full day 12/22/2026", "Work full day", at(12, 22, 9, 0));
+        parse("pay rent on 1/5", "Pay rent", at(1, 5, 9, 0).withYear(2027));
+        parse("dentist 12/30 at 2pm", "Dentist", at(12, 30, 14, 0));
+        parse("call mum 2026-12-28", "Call mum", at(12, 28, 9, 0));
+        parse("renew licence 3/4/27", "Renew licence", at(3, 4, 9, 0).withYear(2027));
+        eq("1/2 cup is not a date", true, PhraseParser.parse("buy 1/2 cup of sugar", NOW).due == null);
+        eq("2/31 is not a date", true, PhraseParser.parse("on 2/31 call bank", NOW).due == null);
         eq("vague date is flagged assumed", true, PhraseParser.parse("tires next week", NOW).timeAssumed);
         eq("assumed (after dinner)", true, PhraseParser.parse("pills after dinner", NOW).timeAssumed);
         eq("not assumed (at 4)", false, PhraseParser.parse("pills at 4", NOW).timeAssumed);

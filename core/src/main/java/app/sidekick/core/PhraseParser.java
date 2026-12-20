@@ -78,6 +78,9 @@ public final class PhraseParser {
             "\\b(?:on\\s+)?" + MON + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)", CI);
     private static final Pattern DAY_MONTH = Pattern.compile(
             "\\b(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?" + MON + "\\b", CI);
+    private static final Pattern NUMERIC_DATE = Pattern.compile(
+            "\\b(on|by|before|until|due|for)?\\s*(\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?(?![\\d/:])", CI);
+    private static final Pattern ISO_DATE = Pattern.compile("\\b(\\d{4})-(\\d{2})-(\\d{2})\\b");
     private static final Pattern ORDINAL = Pattern.compile(
             "\\b(?:on\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b", CI);
     private static final Pattern DAYREF = Pattern.compile(
@@ -202,6 +205,8 @@ public final class PhraseParser {
             date = mm.group(1).equalsIgnoreCase("week")
                     ? today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
                     : today.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth());
+        } else if ((date = takeNumericDate(today)) != null) {
+            // 12/23/2026, 12/23, 2026-12-23 (month first, as in the US)
         } else if (take(MONTH_DAY)) {
             date = monthDay(today, mm.group(1), Integer.parseInt(mm.group(2)));
         } else if (take(DAY_MONTH)) {
@@ -352,6 +357,41 @@ public final class PhraseParser {
             ambM = m;
             explicit = true;
         }
+    }
+
+    /**
+     * Finds and removes a numeric date from the phrase. A bare "1/2" is left alone unless a word like
+     * "on" or "by" comes first, or the day is above 12, so "1/2 cup of sugar" is not read as January 2nd.
+     */
+    private LocalDate takeNumericDate(LocalDate today) {
+        Matcher iso = ISO_DATE.matcher(w);
+        if (iso.find()) {
+            try {
+                LocalDate d = LocalDate.of(Integer.parseInt(iso.group(1)), Integer.parseInt(iso.group(2)), Integer.parseInt(iso.group(3)));
+                w = w.substring(0, iso.start()) + " " + w.substring(iso.end());
+                return d;
+            } catch (DateTimeException ignored) { }
+        }
+        Matcher m = NUMERIC_DATE.matcher(w);
+        while (m.find()) {
+            int mo = Integer.parseInt(m.group(2)), da = Integer.parseInt(m.group(3));
+            String yr = m.group(4);
+            if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
+            if (yr == null && m.group(1) == null && da <= 12) continue;
+            try {
+                LocalDate d;
+                if (yr != null) {
+                    int y = Integer.parseInt(yr);
+                    d = LocalDate.of(y < 100 ? 2000 + y : y, mo, da);
+                } else {
+                    d = LocalDate.of(today.getYear(), mo, da);
+                    if (d.isBefore(today)) d = d.plusYears(1);
+                }
+                w = w.substring(0, m.start()) + " " + w.substring(m.end());
+                return d;
+            } catch (DateTimeException e) { /* e.g. 2/31: not a date, keep looking */ }
+        }
+        return null;
     }
 
     /** "March 3rd" -> the next March 3 that is today or later. Null if the date does not exist. */
